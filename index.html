@@ -61,6 +61,11 @@
   .staropt b{color:var(--amber)} .staropt small{color:#a88a55}
   .staropt.on{border-color:var(--amber);background:var(--amber-bg)} .staropt.on b{color:var(--amber)}
   .primary:disabled{background:#cdb5ba;cursor:default}
+  .settabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#f0e4e2;padding:4px;border-radius:12px}
+  .settab{border:none;background:none;padding:10px 4px;border-radius:9px;font-family:inherit;font-size:14px;font-weight:700;color:var(--sub);cursor:pointer;line-height:1.25}
+  .settab small{display:block;font-size:11.5px;font-weight:500;margin-top:1px}
+  .settab.on{background:var(--card);color:var(--navy);box-shadow:0 1px 3px rgba(60,20,30,.12)}
+  .settab:disabled{opacity:.45;cursor:default}
   .chips{display:flex;flex-wrap:wrap;gap:6px}
   .chip{font-size:12.5px;padding:6px 11px;border-radius:99px;border:1px solid var(--line);background:var(--card);cursor:pointer}
   .chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
@@ -74,6 +79,7 @@
   .meta{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
   .tag{font-size:12px;padding:4px 9px;border-radius:6px;background:#f1e6e4;color:#4b5563;font-weight:600}
   .tag.src{background:#f5e5e9;color:var(--navy)}
+  .tag.src.more{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
   .tag.warn{background:var(--amber-bg);color:var(--amber)}
   details.ctx{background:#f5edeb;border-radius:10px;padding:11px 13px;margin-bottom:12px;font-size:13.5px;line-height:1.65}
   details.ctx summary{cursor:pointer;font-weight:700;font-size:12.5px;color:var(--sub);list-style:none}
@@ -143,12 +149,15 @@
     <!-- HOME -->
     <section class="view on" id="home">
       <h2>적게 공부하고 많이 맞자</h2>
-      <p class="muted" id="subtitle">회사법 · 변시 기출 OX</p>
+      <p class="muted" id="subtitle">회사법 · 변시 기출·모의 OX</p>
       <div class="stats">
         <div class="card stat"><b id="stDone">0</b><small>푼 선지</small></div>
         <div class="card stat"><b id="stRate">-</b><small>정답률</small></div>
         <div class="card stat"><b id="stWrong" style="color:var(--x)">0</b><small>틀린 문제</small></div>
       </div>
+
+      <div class="sec">자료</div>
+      <div class="settabs" id="optSet"></div>
 
       <div class="sec">단원</div>
       <div class="seg2" id="optCh"></div>
@@ -225,23 +234,39 @@ const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e)
 let rec=store.get('co_ox_rec',{});   // id -> {n:푼횟수, c:맞은횟수, last:마지막정답여부}
 let stars=new Set(store.get('co_ox_star',[]));
 let cursor=store.get('co_ox_cursor',{}); // 단원별 '순서대로+10문제씩' 이어풀기 위치
-const opt={ch:'all',order:'seq',scope:'ten'};
+const opt={set:'all',ch:'all',order:'seq',scope:'ten'};
 function bindSeg(id,key){document.querySelectorAll('#'+id+' .opt').forEach(el=>el.onclick=()=>{
   document.querySelectorAll('#'+id+' .opt').forEach(x=>x.classList.remove('on'));el.classList.add('on');opt[key]=el.dataset.v;refreshHome()})}
-const CHAPTERS=[...new Set(DATA.map(d=>d.ch))];
+const SETS=[['all','전체'],['기출','기출'],['모의','모의']];
+const srcTag=s=>{const a=s.split(' · ');return a.length<2?`<span class="tag src">${s}</span>`:`<span class="tag src more" title="${s}" onclick="event.stopPropagation();this.textContent=this.title;this.classList.remove('more')">${a[0]} 외 ${a.length-1}회</span>`};
+const setsOf=d=>d.sets||[d.set||'기출'];
+const inSet=d=>opt.set==='all'||setsOf(d).includes(opt.set);
+const optSetEl=document.getElementById('optSet');
+function renderSets(){
+  optSetEl.innerHTML=SETS.map(([v,l])=>{const n=v==='all'?DATA.length:DATA.filter(d=>setsOf(d).includes(v)).length;
+    return `<button class="settab${opt.set===v?' on':''}" data-v="${v}"${n?'':' disabled'}>${l}<small>${n}선지</small></button>`}).join('');
+  optSetEl.querySelectorAll('.settab').forEach(el=>el.onclick=()=>{if(el.disabled)return;opt.set=el.dataset.v;renderSets();renderChapters();refreshHome()});
+}
 const optChEl=document.getElementById('optCh');
-optChEl.innerHTML=[['all','전체',DATA.length],...CHAPTERS.map(c=>[c,c,DATA.filter(d=>d.ch===c).length])]
-  .map(([v,label,n],k)=>`<div class="card opt${k?'':' on'}" data-v="${v}"><b>${label}</b><small>${n}선지</small></div>`).join('');
-if((CHAPTERS.length+1)%2)optChEl.lastElementChild.style.gridColumn='span 2';
-bindSeg('optCh','ch');bindSeg('optOrder','order');bindSeg('optScope','scope');
-const pool=()=>opt.ch==='all'?DATA:DATA.filter(d=>d.ch===opt.ch);
+function renderChapters(){
+  const base=DATA.filter(inSet), chs=[...new Set(DATA.map(d=>d.ch))].filter(c=>base.some(d=>d.ch===c));
+  if(opt.ch!=='all'&&!chs.includes(opt.ch))opt.ch='all';
+  optChEl.innerHTML=[['all','전체',base.length],...chs.map(c=>[c,c,base.filter(d=>d.ch===c).length])]
+    .map(([v,label,n])=>`<div class="card opt${opt.ch===v?' on':''}" data-v="${v}"><b>${label}</b><small>${n}선지</small></div>`).join('');
+  if((chs.length+1)%2)optChEl.lastElementChild.style.gridColumn='span 2';
+  bindSeg('optCh','ch');
+}
+renderSets();renderChapters();
+bindSeg('optOrder','order');bindSeg('optScope','scope');
+const pool=()=>DATA.filter(d=>inSet(d)&&(opt.ch==='all'||d.ch===opt.ch));
+const curKey=()=>opt.set==='all'?opt.ch:opt.set+'|'+opt.ch;
 const isWrong=d=>rec[d.id]&&rec[d.id].last===false;
 function shuffle(a){a=[...a];for(let k=a.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[a[k],a[j]]=[a[j],a[k]]}return a}
 function refreshHome(){
   const ids=Object.keys(rec),n=ids.reduce((s,k)=>s+rec[k].n,0),c=ids.reduce((s,k)=>s+rec[k].c,0);
   stDone.textContent=ids.length;stRate.textContent=n?Math.round(c/n*100)+'%':'-';
   stWrong.textContent=DATA.filter(isWrong).length;
-  const p=pool(),cur=cursor[opt.ch]||0;
+  const p=pool(),cur=cursor[curKey()]||0;
   tenHint.textContent=opt.order==='seq'?`${Math.min(cur,p.length)+1}번부터 이어서`:'무작위 10문제';
   allHint.textContent=p.length+'문제';
   wrongHint.textContent=p.filter(isWrong).length+'문제';
@@ -257,8 +282,8 @@ function buildList(preview){
   if(opt.scope==='star')p=p.filter(d=>stars.has(d.id));
   if(opt.order==='rand')p=shuffle(p);
   if(opt.scope==='ten'){
-    if(opt.order==='seq'){let cur=cursor[opt.ch]||0;if(cur>=p.length)cur=0;
-      if(!preview){cursor[opt.ch]=(cur+10>=p.length)?0:cur+10;store.set('co_ox_cursor',cursor)}
+    if(opt.order==='seq'){let cur=cursor[curKey()]||0;if(cur>=p.length)cur=0;
+      if(!preview){cursor[curKey()]=(cur+10>=p.length)?0:cur+10;store.set('co_ox_cursor',cursor)}
       p=p.slice(cur,cur+10)}
     else p=p.slice(0,10);
   }
@@ -267,7 +292,7 @@ function buildList(preview){
 function startFromOptions(){const l=buildList(false);if(l.length)start(null,l)}
 function toggleStar(){const q=Q[i];stars.has(q.id)?stars.delete(q.id):stars.add(q.id);store.set('co_ox_star',[...stars]);paintStar()}
 function paintStar(){const on=stars.has(Q[i].id);star.classList.toggle('on',on);star.textContent=on?'★ 찜함':'☆ 찜'}
-document.getElementById("subtitle").textContent=`회사법 · 변시 기출 OX ${DATA.length}선지`;
+document.getElementById("subtitle").textContent=`회사법 · 변시 기출·모의 OX ${DATA.length}선지`;
 refreshHome();
 
 let Q=[],i=0,answered=false,wrong=[];
@@ -277,7 +302,7 @@ function render(){
   const q=Q[i];answered=false;
   document.getElementById('count').textContent=`${i+1} / ${Q.length}`;
   document.getElementById('prog').style.width=`${(i)/Q.length*100}%`;
-  document.getElementById('meta').innerHTML=`<span class="tag src">${q.src}</span><span class="tag">${q.ch} · ${q.topic}</span>`+(q.warn?'<span class="tag warn">정답 확인 대기</span>':'');
+  document.getElementById('meta').innerHTML=`${srcTag(q.src)}<span class="tag">${q.ch} · ${q.topic}</span>`+(q.warn?'<span class="tag warn">정답 확인 대기</span>':'');
   document.getElementById('ctx').innerHTML=q.ctx?`<details class="ctx" open><summary>사례</summary><p>${q.ctx}</p></details>`:'';
   const st=document.getElementById('stmt');st.textContent=q.s;st.className='card stmt';
   ['bo','bx'].forEach(id=>{const b=document.getElementById(id);b.disabled=false;b.classList.remove('pick','dim')});
@@ -307,7 +332,7 @@ function finish(){
   const OX=v=>`<span class="oxp ${v?'o':'x'}">${v?'O':'X'}</span>`;
   document.getElementById('wrongList').innerHTML=wrong.length?wrong.map(({q,mine})=>`
     <div class="card wrong-item" onclick="this.classList.toggle('open')">
-      <div class="meta"><span class="tag src">${q.src}</span><span class="tag">${q.topic}</span><span class="chev">⌄</span></div>
+      <div class="meta">${srcTag(q.src)}<span class="tag">${q.topic}</span><span class="chev">⌄</span></div>
       <div class="wtext">${q.s}</div>
       <div class="wmore">
         <div class="pickrow"><div>내 답 ${OX(mine)}</div><div class="arrow">→</div><div>정답 ${OX(q.a)}</div></div>

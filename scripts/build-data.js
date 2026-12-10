@@ -9,6 +9,8 @@ for (const q of data) {
   ids.add(q.id);
   for (const k of ['id', 'ch', 'topic', 'src', 's', 'a', 'e', 'b'])
     if (q[k] === undefined || q[k] === null || q[k] === '') throw new Error(`${q.id}: '${k}' 값이 비어 있음`);
+  if (q.set !== undefined && !['기출', '모의'].includes(q.set)) throw new Error(`${q.id}: set은 '기출' 또는 '모의'여야 함`);
+  if (q.sets !== undefined && (!Array.isArray(q.sets) || !q.sets.every(s => ['기출', '모의'].includes(s)))) throw new Error(`${q.id}: sets는 ['기출','모의'] 중에서 고른 배열이어야 함`);
   if (typeof q.a !== 'boolean') throw new Error(`${q.id}: 정답(a)은 true/false 여야 함`);
 }
 fs.writeFileSync(path.join(root, 'questions.js'),
