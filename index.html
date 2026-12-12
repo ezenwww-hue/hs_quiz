@@ -26,6 +26,7 @@
   .view{display:none}.view.on{display:block}
   h2{font-size:22px;font-weight:800;letter-spacing:-.5px;margin:6px 0 4px}
   .muted{color:var(--sub);font-size:13.5px}
+  .resetbtn{display:block;margin:28px auto 4px;background:none;border:none;color:var(--sub);font-family:inherit;font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:8px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px}
   .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:18px 0}
   .stat{text-align:center;padding:12px 6px}
@@ -178,6 +179,7 @@
 
       <button class="primary" id="startBtn" onclick="startFromOptions()">시작하기</button>
       <p class="muted" id="emptyMsg" style="text-align:center;margin-top:10px;display:none"></p>
+      <button class="resetbtn" onclick="resetAll()">풀이 기록 초기화</button>
     </section>
 
     <!-- QUIZ -->
@@ -233,7 +235,8 @@ const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e)
              set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let rec=store.get('co_ox_rec',{});   // id -> {n:푼횟수, c:맞은횟수, last:마지막정답여부}
 let stars=new Set(store.get('co_ox_star',[]));
-let cursor=store.get('co_ox_cursor',{}); // 단원별 '순서대로+10문제씩' 이어풀기 위치
+let cursor=store.get('co_ox_cursor',{}); // 단원별 '순서대로+10문제씩' 이어풀기 위치 (푼 문제 수만큼 전진)
+let sess=null; // 진행 중인 '순서대로+10문제씩' 세션 {key, base, len}
 const opt={set:'all',ch:'all',order:'seq',scope:'ten'};
 function bindSeg(id,key){document.querySelectorAll('#'+id+' .opt').forEach(el=>el.onclick=()=>{
   document.querySelectorAll('#'+id+' .opt').forEach(x=>x.classList.remove('on'));el.classList.add('on');opt[key]=el.dataset.v;refreshHome()})}
@@ -283,13 +286,18 @@ function buildList(preview){
   if(opt.order==='rand')p=shuffle(p);
   if(opt.scope==='ten'){
     if(opt.order==='seq'){let cur=cursor[curKey()]||0;if(cur>=p.length)cur=0;
-      if(!preview){cursor[curKey()]=(cur+10>=p.length)?0:cur+10;store.set('co_ox_cursor',cursor)}
+      if(!preview)sess={key:curKey(),base:cur,len:p.length};
       p=p.slice(cur,cur+10)}
     else p=p.slice(0,10);
   }
   return p;
 }
-function startFromOptions(){const l=buildList(false);if(l.length)start(null,l)}
+function startFromOptions(){sess=null;const l=buildList(false);if(l.length)start(null,l)}
+function resetAll(){
+  if(!confirm('푼 기록·틀린 문제·찜·이어풀기 위치를 모두 지울까요?\n되돌릴 수 없어요.'))return;
+  ['co_ox_rec','co_ox_star','co_ox_cursor'].forEach(k=>{try{localStorage.removeItem(k)}catch(e){}});
+  rec={};stars=new Set();cursor={};sess=null;refreshHome();
+}
 function toggleStar(){const q=Q[i];stars.has(q.id)?stars.delete(q.id):stars.add(q.id);store.set('co_ox_star',[...stars]);paintStar()}
 function paintStar(){const on=stars.has(Q[i].id);star.classList.toggle('on',on);star.textContent=on?'★ 찜함':'☆ 찜'}
 document.getElementById("subtitle").textContent=`회사법 · 변시 기출·모의 OX ${DATA.length}선지`;
@@ -311,6 +319,7 @@ function render(){
 }
 function pick(v){
   if(answered)return;answered=true;const q=Q[i],ok=v===q.a;if(!ok)wrong.push({q,mine:v});const r=rec[q.id]||{n:0,c:0};r.n++;if(ok)r.c++;r.last=ok;rec[q.id]=r;store.set('co_ox_rec',rec);
+  if(sess){const v=sess.base+i+1;cursor[sess.key]=v>=sess.len?0:v;store.set('co_ox_cursor',cursor)}
   const mine=document.getElementById(v?'bo':'bx'),other=document.getElementById(v?'bx':'bo');
   mine.classList.add('pick');other.classList.add('dim');[mine,other].forEach(b=>b.disabled=true);
   document.getElementById('stmt').classList.add(ok?'right':'wrong');
@@ -342,7 +351,7 @@ function finish(){
     </div>`).join(''):'<p class="muted">전부 맞혔어요 🎉</p>';
   go('done');
 }
-function retryWrong(){if(wrong.length)start(null,wrong.map(w=>w.q));else go('home')}
+function retryWrong(){sess=null;if(wrong.length)start(null,wrong.map(w=>w.q));else go('home')}
 document.addEventListener('keydown',e=>{
   if(!document.getElementById('quiz').classList.contains('on'))return;
   if(document.activeElement)document.activeElement.blur();
